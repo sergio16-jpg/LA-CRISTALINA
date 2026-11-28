@@ -152,6 +152,7 @@ th {color:var(--gris);font-weight:normal}
   font-size:13px;line-height:1.5;
 }
 .footer {margin-top:25px;color:var(--gris);font-size:12px}
+  
 .arbol-panel {margin-top:18px}
 .arbol-controles {display:grid;grid-template-columns:2fr 1fr;gap:12px;align-items:end}
 .arbol-personas {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
@@ -361,8 +362,8 @@ th {color:var(--gris);font-weight:normal}
             <label>Estado productivo</label>
             <select id="estado">
               <option value="No definido">No definido</option>
-              <option value="En producción">En producción</option>
-              <option value="Seca">Seca</option>
+              <option value="En producción">En producción (Hato)</option>
+              <option value="Seca">Seca (Horro)</option>
               <option value="Novilla">Novilla</option>
               <option value="Ternero">Ternero</option>
               <option value="Engorde">Engorde</option>
@@ -418,6 +419,16 @@ th {color:var(--gris);font-weight:normal}
           <select id="animalArbol"><option value="">Seleccionar animal</option></select>
         </div>
         <button class="boton" type="button" onclick="mostrarArbolGenealogico()">Consultar árbol</button>
+      </div>
+      <div class="panel" style="margin-top:12px;background:var(--fondo, #f7f9f7)">
+        <h3>Agregar parentesco manualmente</h3>
+        <p class="muted">Selecciona un animal y asigna su madre o padre si no quedó registrado desde el nacimiento.</p>
+        <div class="formulario">
+          <div class="campo"><label>Animal</label><select id="animalGeneManual"><option value="">Seleccionar animal</option></select></div>
+          <div class="campo"><label>Madre</label><select id="madreGeneManual"><option value="">Sin registrar</option></select></div>
+          <div class="campo"><label>Padre</label><select id="padreGeneManual"><option value="">Sin registrar</option></select></div>
+          <div class="completo"><button class="boton" type="button" onclick="guardarGenealogiaManual()">Guardar parentesco</button></div>
+        </div><div id="mensajeGeneManual" class="mensaje"></div>
       </div>
       <div id="resultadoArbol" class="mensaje">Selecciona un animal para ver su genealogía.</div>
     </div>
@@ -539,12 +550,13 @@ th {color:var(--gris);font-weight:normal}
     <div class="panel"><h2>🐮 Registro de partos</h2>
       <form id="formParto" class="formulario">
         <div class="campo"><label>Vaca madre *</label><select id="madreParto" required><option value="">Seleccionar vaca</option></select></div>
+        <input type="hidden" id="servicioIdParto">
+        <div class="campo completo"><div id="infoUltimoServicio" class="aviso">Selecciona la vaca para consultar su último servicio registrado.</div></div>
         <div class="campo"><label>Padre de la cría (opcional)</label><select id="padreParto"><option value="">No especificado</option></select></div>
         <div class="campo"><label>Fecha del parto *</label><input id="fechaParto" type="date" required></div>
         <div class="campo"><label>Resultado *</label><select id="resultadoParto"><option value="Vivo">Cría viva</option><option value="Muerto">Cría muerta</option><option value="Gemelar">Parto gemelar</option></select></div>
         <div class="campo"><label>Destino de la cría *</label><select id="destinoCria"><option value="Venta">Venta</option><option value="Criar">Criar en la finca</option></select></div>
         <div class="campo"><label>Sexo de la cría</label><select id="sexoCria"><option value="Hembra">Hembra</option><option value="Macho">Macho</option></select></div>
-        <div class="campo"><label>Peso al nacer (kg)</label><input id="pesoCria" type="number" min="0" step="0.1"></div>
         <div id="datosCria" class="completo oculto"><div class="formulario"><div class="campo"><label>Nombre de la cría *</label><input id="nombreCria"></div><div class="campo"><label>Número de placa / arete *</label><input id="placaCria"></div></div><p class="aviso">Al elegir “Criar”, debes asignar nombre y placa. La cría se incorporará al inventario y a su lote según la edad.</p></div>
         <div class="campo completo"><label>Observaciones</label><textarea id="obsParto" rows="2"></textarea></div>
         <div class="completo"><button class="boton" type="submit">Guardar parto</button></div>
@@ -553,7 +565,17 @@ th {color:var(--gris);font-weight:normal}
     <div class="panel" style="margin-top:18px"><h2>Partos registrados</h2><div class="tabla-contenedor"><table><thead><tr><th>Fecha</th><th>Madre</th><th>Resultado</th><th>Destino</th><th>Cría</th><th>Placa</th></tr></thead><tbody id="listaPartos"></tbody></table></div></div>
   </section>
 
-  <section id="seccion-lotes" class="panel oculto"><h2>🐄 Lotes de crianza</h2><p class="muted">Clasificación automática por edad calculada desde la fecha de nacimiento.</p><h3>Terneras y terneros: 0 a 12 meses</h3><div class="tabla-contenedor"><table><thead><tr><th>Placa</th><th>Nombre</th><th>Sexo</th><th>Edad</th></tr></thead><tbody id="listaTerneras"></tbody></table></div><h3>Novillas: 12 a 24 meses</h3><div class="tabla-contenedor"><table><thead><tr><th>Placa</th><th>Nombre</th><th>Edad</th></tr></thead><tbody id="listaNovillas"></tbody></table></div></section>
+  <section id="seccion-lotes" class="panel oculto">
+    <h2>🐄 Lotes de crianza y producción</h2>
+    <p class="muted">Los animales se clasifican por edad. En animales mayores de 24 meses, las hembras se organizan como Hato si están produciendo leche y Horro si están secas.</p>
+    <div style="margin:12px 0"><button class="boton" type="button" onclick="abrirFormulario()">+ Agregar animal manualmente</button></div>
+    <h3>Terneras y terneros: 0 a 12 meses</h3><div class="tabla-contenedor"><table><thead><tr><th>Placa</th><th>Nombre</th><th>Sexo</th><th>Edad</th><th>Acciones</th></tr></thead><tbody id="listaTerneras"></tbody></table></div>
+    <h3>Novillas: 12 a 24 meses</h3><div class="tabla-contenedor"><table><thead><tr><th>Placa</th><th>Nombre</th><th>Edad</th><th>Acciones</th></tr></thead><tbody id="listaNovillas"></tbody></table></div>
+    <h3>Novillos: 12 a 24 meses</h3><div class="tabla-contenedor"><table><thead><tr><th>Placa</th><th>Nombre</th><th>Edad</th><th>Acciones</th></tr></thead><tbody id="listaNovillos"></tbody></table></div>
+    <h3>Hato: hembras mayores de 24 meses en producción</h3><div class="tabla-contenedor"><table><thead><tr><th>Placa</th><th>Nombre</th><th>Edad</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="listaHato"></tbody></table></div>
+    <h3>Horro: hembras mayores de 24 meses secas</h3><div class="tabla-contenedor"><table><thead><tr><th>Placa</th><th>Nombre</th><th>Edad</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="listaHorro"></tbody></table></div>
+    <h3>Machos mayores de 24 meses</h3><div class="tabla-contenedor"><table><thead><tr><th>Placa</th><th>Nombre</th><th>Edad</th><th>Acciones</th></tr></thead><tbody id="listaMachosAdultos"></tbody></table></div>
+  </section>
 
   <section id="seccion-alertas" class="panel oculto"><h2>📅 Próximos secados y prepartos</h2><p class="muted">Fechas calculadas a partir de la fecha de servicio. Son estimaciones y deben confirmarse con el veterinario.</p><h3>Próximas a secar (al cumplir 7 meses)</h3><div class="tabla-contenedor"><table><thead><tr><th>Vaca</th><th>Fecha estimada</th><th>Estado</th></tr></thead><tbody id="listaSecados"></tbody></table></div><h3>Próximas a preparto (al cumplir 8 meses)</h3><div class="tabla-contenedor"><table><thead><tr><th>Vaca</th><th>Fecha estimada</th><th>Estado</th></tr></thead><tbody id="listaPrepartos"></tbody></table></div></section>
 
@@ -928,12 +950,31 @@ function prepararSelectoresGenealogia() {
   llenar("madreAnimal", hembras, "Sin registrar");
   llenar("padreAnimal", machos, "Sin registrar");
   llenar("padreParto", machos, "No especificado");
+  llenar("madreGeneManual", hembras, "Sin registrar");
+  llenar("padreGeneManual", machos, "Sin registrar");
+  llenar("animalGeneManual", animales, "Seleccionar animal");
   const arbol = porId("animalArbol");
   if (arbol) {
     const actual = arbol.value;
     arbol.innerHTML = '<option value="">Seleccionar animal</option>' + opciones;
     if (actual && animales.some(a => a.id === actual)) arbol.value = actual;
   }
+}
+
+async function guardarGenealogiaManual() {
+  const id=porId("animalGeneManual").value;
+  const madre=porId("madreGeneManual").value || null;
+  const padre=porId("padreGeneManual").value || null;
+  const msg=porId("mensajeGeneManual");
+  if(!id){msg.textContent="Selecciona el animal al que deseas asignar parentesco.";return;}
+  if(id===madre || id===padre || (madre && madre===padre)){msg.textContent="Revisa la selección: el animal no puede ser su propio padre o madre y madre y padre deben ser diferentes.";return;}
+  const {error}=await conexion.from("animales").update({madre_id:madre,padre_id:padre}).eq("id",id);
+  if(error){msg.textContent="No se pudo guardar el parentesco: "+error.message;return;}
+  msg.textContent="Parentesco actualizado correctamente.";
+  await cargarAnimales();
+  porId("animalArbol").value=id;
+  porId("animalGeneManual").value=id;
+  mostrarArbolGenealogico();
 }
 
 function mostrarArbolGenealogico() {
@@ -1033,7 +1074,7 @@ function mostrarSeccion(nombre) {
 
   if (nombre === "produccion") { prepararProduccion(); cargarProduccion(); }
   if (nombre === "reproduccion" || nombre === "alertas") { llenarSelectoresRepro(); cargarReproducciones(); }
-  if (nombre === "partos") { llenarSelectoresRepro(); cargarPartos(); }
+  if (nombre === "partos") { llenarSelectoresRepro(); cargarPartos(); mostrarUltimoServicioParto(); }
   if (nombre === "lotes") { pintarLotes(); }
 }
 document.querySelectorAll(".menu a").forEach(enlace => {
@@ -1171,7 +1212,18 @@ function llenarSelectoresRepro() {
   ['vacaRepro','madreParto'].forEach(id=>{const el=porId(id); if(!el)return; const actual=el.value; el.innerHTML='<option value="">Seleccionar hembra</option>'+hembras.map(a=>`<option value="${a.id}">${escapar(a.arete)} - ${escapar(a.nombre||'Sin nombre')}</option>`).join(''); if(actual)el.value=actual;});
   prepararSelectoresGenealogia();
 }
-async function cargarReproducciones(){const {data,error}=await conexion.from('reproduccion').select('*').order('fecha_servicio',{ascending:false}); if(error){porId('mensajeRepro').textContent='No se pudo cargar: '+error.message;return;} reproducciones=data||[]; pintarReproducciones();}
+async function cargarReproducciones(){const {data,error}=await conexion.from('reproduccion').select('*').order('fecha_servicio',{ascending:false}); if(error){porId('mensajeRepro').textContent='No se pudo cargar: '+error.message;return;} reproducciones=data||[]; pintarReproducciones(); if(porId('madreParto')) mostrarUltimoServicioParto();}
+function mostrarUltimoServicioParto(){
+  const madre=porId('madreParto').value;
+  const info=porId('infoUltimoServicio');
+  const hidden=porId('servicioIdParto');
+  if(!madre){info.textContent='Selecciona la vaca para consultar su último servicio registrado.';hidden.value='';return;}
+  const ultimo=reproducciones.filter(r=>r.animal_id===madre).sort((a,b)=>(b.fecha_servicio||'').localeCompare(a.fecha_servicio||''))[0];
+  if(!ultimo){info.textContent='Esta vaca no tiene servicios registrados. El parto se guardará sin asociación a un servicio.';hidden.value='';return;}
+  hidden.value=ultimo.id;
+  info.innerHTML='<strong>Último servicio de esta vaca:</strong> '+escapar(ultimo.fecha_servicio)+' · <strong>Estado:</strong> '+escapar(ultimo.estado||'Sin estado')+' · <strong>Fecha estimada de parto:</strong> '+sumarMeses(ultimo.fecha_servicio,9)+' · <strong>Toro:</strong> '+escapar(ultimo.toro_semen||'No especificado');
+}
+porId('madreParto').addEventListener('change',mostrarUltimoServicioParto);
 function pintarReproducciones(){const el=porId('listaRepro'); if(!el)return; el.innerHTML=reproducciones.map(r=>`<tr><td>${escapar(nombreAnimal(r.animal_id))}</td><td>${r.fecha_servicio}</td><td>${escapar(r.estado)}</td><td>${escapar([r.codigo_toro,r.nombre_toro].filter(Boolean).join(' - ') || r.toro_semen || '—')}</td><td>${sumarMeses(r.fecha_servicio,7)}</td><td>${sumarMeses(r.fecha_servicio,8)}</td><td>${sumarMeses(r.fecha_servicio,9)}</td><td><button class="boton-pequeno boton-eliminar" onclick="borrarRepro('${r.id}')">Eliminar</button></td></tr>`).join('')||'<tr><td colspan="8">No hay servicios registrados.</td></tr>'; pintarAlertas();}
 porId('formReproduccion').addEventListener('submit',async e=>{e.preventDefault();const b=porId('guardarRepro');b.disabled=true;const codigo=porId('codigoToro').value.trim();const nombre=porId('nombreToro').value.trim();const toroTexto=[codigo,nombre].filter(Boolean).join(' - ');const r={animal_id:porId('vacaRepro').value,fecha_servicio:porId('fechaServicio').value,estado:porId('estadoRepro').value,toro_semen:toroTexto||null,observaciones:porId('obsRepro').value.trim()||null};const {error}=await conexion.from('reproduccion').insert(r);b.disabled=false;if(error){porId('mensajeRepro').textContent='No se pudo guardar: '+error.message;return;}porId('mensajeRepro').textContent='Reproducción guardada.';porId('formReproduccion').reset();await cargarReproducciones();});
 async function borrarRepro(id){if(!confirm('¿Eliminar este servicio?'))return;const {error}=await conexion.from('reproduccion').delete().eq('id',id);if(error){alert(error.message);return;}await cargarReproducciones();}
@@ -1179,9 +1231,39 @@ function cancelarRepro(){porId('formReproduccion').reset();porId('mensajeRepro')
 function pintarAlertas(){const validas=reproducciones.filter(r=>r.estado==='Confirmada');const hoy=fechaLocal();const sec=validas.map(r=>({r,fecha:sumarMeses(r.fecha_servicio,7)})).filter(x=>x.fecha>=hoy).sort((a,b)=>a.fecha.localeCompare(b.fecha));const pre=validas.map(r=>({r,fecha:sumarMeses(r.fecha_servicio,8)})).filter(x=>x.fecha>=hoy).sort((a,b)=>a.fecha.localeCompare(b.fecha));porId('listaSecados').innerHTML=sec.map(x=>`<tr><td>${escapar(nombreAnimal(x.r.animal_id))}</td><td>${x.fecha}</td><td>${x.fecha===hoy?'Hoy':'Pendiente'}</td></tr>`).join('')||'<tr><td colspan="3">Sin vacas próximas a secar.</td></tr>';porId('listaPrepartos').innerHTML=pre.map(x=>`<tr><td>${escapar(nombreAnimal(x.r.animal_id))}</td><td>${x.fecha}</td><td>${x.fecha===hoy?'Hoy':'Pendiente'}</td></tr>`).join('')||'<tr><td colspan="3">Sin vacas próximas a preparto.</td></tr>';}
 porId('destinoCria').addEventListener('change',()=>{const criar=porId('destinoCria').value==='Criar';porId('datosCria').classList.toggle('oculto',!criar);porId('nombreCria').required=criar;porId('placaCria').required=criar;});
 async function cargarPartos(){const {data,error}=await conexion.from('partos').select('*').order('fecha_parto',{ascending:false});if(error){porId('mensajeParto').textContent='No se pudo cargar: '+error.message;return;}partos=data||[];porId('listaPartos').innerHTML=partos.map(p=>`<tr><td>${p.fecha_parto}</td><td>${escapar(nombreAnimal(p.madre_id))}</td><td>${escapar(p.resultado)}</td><td>${escapar(p.destino)}</td><td>${escapar(p.nombre_cria||'—')}</td><td>${escapar(p.placa_cria||'—')}</td></tr>`).join('')||'<tr><td colspan="6">No hay partos registrados.</td></tr>';}
-porId('formParto').addEventListener('submit',async e=>{e.preventDefault();const destino=porId('destinoCria').value;const nombre=porId('nombreCria').value.trim();const placa=porId('placaCria').value.trim();if(destino==='Criar'&&(!nombre||!placa)){porId('mensajeParto').textContent='Para criar la cría debes ingresar nombre y placa.';return;}const registro={madre_id:porId('madreParto').value,fecha_parto:porId('fechaParto').value,resultado:porId('resultadoParto').value,destino,sexo_cria:porId('sexoCria').value,peso_cria:porId('pesoCria').value===''?null:Number(porId('pesoCria').value),nombre_cria:destino==='Criar'?nombre:null,placa_cria:destino==='Criar'?placa:null,observaciones:porId('obsParto').value.trim()||null};const {error}=await conexion.from('partos').insert(registro);if(error){porId('mensajeParto').textContent='No se pudo guardar: '+error.message;return;}if(destino==='Criar'&&porId('resultadoParto').value!=='Muerto'){const {error:errAnimal}=await conexion.from('animales').insert({arete:placa,nombre,raza:null,sexo:registro.sexo_cria,fecha_nacimiento:registro.fecha_parto,peso_kg:registro.peso_cria,estado_productivo:'Ternero',fecha_ingreso:registro.fecha_parto,observaciones:'Cría registrada desde parto',madre_id:registro.madre_id,padre_id:porId('padreParto').value||null});if(errAnimal){porId('mensajeParto').textContent='Parto guardado, pero no se pudo agregar la cría al inventario: '+errAnimal.message;await cargarPartos();return;}}porId('mensajeParto').textContent='Parto guardado correctamente.';porId('formParto').reset();porId('datosCria').classList.add('oculto');await cargarPartos();await cargarAnimales();pintarLotes();});
+porId('formParto').addEventListener('submit',async e=>{e.preventDefault();const destino=porId('destinoCria').value;const nombre=porId('nombreCria').value.trim();const placa=porId('placaCria').value.trim();if(destino==='Criar'&&(!nombre||!placa)){porId('mensajeParto').textContent='Para criar la cría debes ingresar nombre y placa.';return;}if(destino==='Criar'&&porId('resultadoParto').value==='Muerto'){porId('mensajeParto').textContent='Una cría registrada como muerta no puede ingresar al inventario. Cambia el resultado o selecciona Venta.';return;}if(destino==='Criar'&&animales.some(a=>(a.arete||'').trim().toLowerCase()===placa.toLowerCase())){porId('mensajeParto').textContent='Ya existe un animal con esa placa o arete. Verifica el número antes de guardar.';return;}const registro={madre_id:porId('madreParto').value,servicio_id:porId('servicioIdParto').value||null,fecha_parto:porId('fechaParto').value,resultado:porId('resultadoParto').value,destino,sexo_cria:porId('sexoCria').value,nombre_cria:destino==='Criar'?nombre:null,placa_cria:destino==='Criar'?placa:null,observaciones:porId('obsParto').value.trim()||null};const {error}=await conexion.from('partos').insert(registro);if(error){porId('mensajeParto').textContent='No se pudo guardar: '+error.message;return;}if(destino==='Criar'&&porId('resultadoParto').value!=='Muerto'){const {error:errAnimal}=await conexion.from('animales').insert({arete:placa,nombre,raza:null,sexo:registro.sexo_cria,fecha_nacimiento:registro.fecha_parto,peso_kg:null,estado_productivo:'Ternero',fecha_ingreso:registro.fecha_parto,observaciones:'Cría registrada desde parto',madre_id:registro.madre_id,padre_id:porId('padreParto').value||null});if(errAnimal){porId('mensajeParto').textContent='Parto guardado, pero no se pudo agregar la cría al inventario: '+errAnimal.message;await cargarPartos();return;}}porId('mensajeParto').textContent='Parto guardado correctamente.';porId('formParto').reset();porId('datosCria').classList.add('oculto');await cargarPartos();await cargarAnimales();pintarLotes();});
 function edadMeses(fecha){if(!fecha)return null;const n=new Date();const d=new Date(fecha+'T12:00:00');return (n.getFullYear()-d.getFullYear())*12+n.getMonth()-d.getMonth()-(n.getDate()<d.getDate()?1:0);}
-function pintarLotes(){const jovenes=animales.filter(a=>a.sexo==='Hembra'&&edadMeses(a.fecha_nacimiento)!==null&&edadMeses(a.fecha_nacimiento)<12);const novillas=animales.filter(a=>a.sexo==='Hembra'&&edadMeses(a.fecha_nacimiento)>=12&&edadMeses(a.fecha_nacimiento)<24);const fila=a=>`<tr><td>${escapar(a.arete)}</td><td>${escapar(a.nombre||'—')}</td><td>${escapar(a.sexo||'—')}</td><td>${edadMeses(a.fecha_nacimiento)} meses</td></tr>`;porId('listaTerneras').innerHTML=jovenes.map(fila).join('')||'<tr><td colspan="4">No hay hembras de 0 a 12 meses.</td></tr>';porId('listaNovillas').innerHTML=novillas.map(a=>`<tr><td>${escapar(a.arete)}</td><td>${escapar(a.nombre||'—')}</td><td>${edadMeses(a.fecha_nacimiento)} meses</td></tr>`).join('')||'<tr><td colspan="3">No hay novillas de 12 a 24 meses.</td></tr>';}
+function pintarLotes(){
+  const edad=a=>edadMeses(a.fecha_nacimiento);
+  const validos=animales.filter(a=>edad(a)!==null&&edad(a)>=0);
+  const jovenes=validos.filter(a=>edad(a)<12);
+  const novillas=validos.filter(a=>a.sexo==='Hembra'&&edad(a)>=12&&edad(a)<24);
+  const novillos=validos.filter(a=>a.sexo==='Macho'&&edad(a)>=12&&edad(a)<24);
+  const adultas=validos.filter(a=>a.sexo==='Hembra'&&edad(a)>=24);
+  const hato=adultas.filter(a=>['En producción','Hato'].includes(a.estado_productivo));
+  const horro=adultas.filter(a=>['Seca','Horro'].includes(a.estado_productivo));
+  const sinClasificar=adultas.filter(a=>!['En producción','Hato','Seca','Horro'].includes(a.estado_productivo));
+  const machosAdultos=validos.filter(a=>a.sexo==='Macho'&&edad(a)>=24);
+  const edadTxt=a=>{const m=edad(a);return Math.floor(m/12)+' años '+(m%12)+' meses';};
+  const btn=a=>`<button class="boton-pequeno" type="button" onclick="editarAnimal('${a.id}')">Mover / editar</button>`;
+  const filaJ=a=>`<tr><td>${escapar(a.arete)}</td><td>${escapar(a.nombre||'—')}</td><td>${escapar(a.sexo||'—')}</td><td>${edadTxt(a)}</td><td>${btn(a)}</td></tr>`;
+  const fila=a=>`<tr><td>${escapar(a.arete)}</td><td>${escapar(a.nombre||'—')}</td><td>${edadTxt(a)}</td><td>${btn(a)}</td></tr>`;
+  const filaAdulta=a=>`<tr><td>${escapar(a.arete)}</td><td>${escapar(a.nombre||'—')}</td><td>${edadTxt(a)}</td><td>${escapar(a.estado_productivo||'Sin clasificar')}</td><td><button class="boton-pequeno" type="button" onclick="cambiarEstadoLote('${a.id}','En producción')">Pasar a Hato</button> <button class="boton-pequeno" type="button" onclick="cambiarEstadoLote('${a.id}','Seca')">Pasar a Horro</button> ${btn(a)}</td></tr>`;
+  porId('listaTerneras').innerHTML=jovenes.map(filaJ).join('')||'<tr><td colspan="5">No hay terneras ni terneros de 0 a 12 meses.</td></tr>';
+  porId('listaNovillas').innerHTML=novillas.map(fila).join('')||'<tr><td colspan="4">No hay novillas de 12 a 24 meses.</td></tr>';
+  porId('listaNovillos').innerHTML=novillos.map(fila).join('')||'<tr><td colspan="4">No hay novillos de 12 a 24 meses.</td></tr>';
+  porId('listaHato').innerHTML=hato.map(filaAdulta).join('')||'<tr><td colspan="5">No hay hembras en producción mayores de 24 meses.</td></tr>';
+  porId('listaHorro').innerHTML=horro.map(filaAdulta).join('')||'<tr><td colspan="5">No hay hembras secas mayores de 24 meses.</td></tr>';
+  porId('listaMachosAdultos').innerHTML=machosAdultos.map(fila).join('')||'<tr><td colspan="4">No hay machos mayores de 24 meses.</td></tr>';
+  if(sinClasificar.length){porId('listaHorro').insertAdjacentHTML('beforeend',sinClasificar.map(a=>`<tr><td>${escapar(a.arete)}</td><td>${escapar(a.nombre||'—')}</td><td>${edadTxt(a)}</td><td>Sin clasificar</td><td><button class="boton-pequeno" type="button" onclick="cambiarEstadoLote('${a.id}','En producción')">Pasar a Hato</button> <button class="boton-pequeno" type="button" onclick="cambiarEstadoLote('${a.id}','Seca')">Pasar a Horro</button> ${btn(a)}</td></tr>`).join(''));}
+}
+async function cambiarEstadoLote(id,estado){
+  const {error}=await conexion.from('animales').update({estado_productivo:estado}).eq('id',id);
+  if(error){alert('No se pudo mover el animal de lote: '+error.message);return;}
+  await cargarAnimales();
+  pintarLotes();
+}
+
 
 (async function iniciar() {
   const {data} = await conexion.auth.getSession();
