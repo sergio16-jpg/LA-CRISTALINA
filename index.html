@@ -152,7 +152,17 @@ th {color:var(--gris);font-weight:normal}
   font-size:13px;line-height:1.5;
 }
 .footer {margin-top:25px;color:var(--gris);font-size:12px}
-  .resumen-leche {
+  
+.arbol-panel {margin-top:18px}
+.arbol-controles {display:grid;grid-template-columns:2fr 1fr;gap:12px;align-items:end}
+.arbol-personas {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+.arbol-persona {background:#f4f8f5;border:1px solid #dce9df;border-radius:10px;padding:14px;min-width:0}
+.arbol-persona h3 {margin:0 0 8px;color:var(--verde);font-size:14px}
+.arbol-persona p {margin:5px 0;font-size:13px;overflow-wrap:anywhere}
+.arbol-hijos {margin-top:14px}
+.arbol-hijos table {min-width:500px}
+@media(max-width:600px){.arbol-controles,.arbol-personas{grid-template-columns:1fr}}
+.resumen-leche {
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr));
   gap:12px;
@@ -337,6 +347,14 @@ th {color:var(--gris);font-weight:normal}
             <input id="fechaNacimiento" type="date">
           </div>
           <div class="campo">
+            <label>Madre (opcional)</label>
+            <select id="madreAnimal"><option value="">Sin registrar</option></select>
+          </div>
+          <div class="campo">
+            <label>Padre (opcional)</label>
+            <select id="padreAnimal"><option value="">Sin registrar</option></select>
+          </div>
+          <div class="campo">
             <label>Peso (kg)</label>
             <input id="peso" type="number" min="0" step="0.01" placeholder="Ej. 450">
           </div>
@@ -390,6 +408,19 @@ th {color:var(--gris);font-weight:normal}
         </table>
       </div>
       <div id="mensajeLista" class="mensaje"></div>
+    </div>
+
+    <div class="panel arbol-panel">
+      <h2>🌳 Árbol genealógico</h2>
+      <p class="muted">Selecciona un animal para consultar su madre, padre y sus crías registradas.</p>
+      <div class="arbol-controles">
+        <div class="campo">
+          <label>Seleccionar animal</label>
+          <select id="animalArbol"><option value="">Seleccionar animal</option></select>
+        </div>
+        <button class="boton" type="button" onclick="mostrarArbolGenealogico()">Consultar árbol</button>
+      </div>
+      <div id="resultadoArbol" class="mensaje">Selecciona un animal para ver su genealogía.</div>
     </div>
   </section>
 
@@ -509,6 +540,7 @@ th {color:var(--gris);font-weight:normal}
     <div class="panel"><h2>🐮 Registro de partos</h2>
       <form id="formParto" class="formulario">
         <div class="campo"><label>Vaca madre *</label><select id="madreParto" required><option value="">Seleccionar vaca</option></select></div>
+        <div class="campo"><label>Padre de la cría (opcional)</label><select id="padreParto"><option value="">No especificado</option></select></div>
         <div class="campo"><label>Fecha del parto *</label><input id="fechaParto" type="date" required></div>
         <div class="campo"><label>Resultado *</label><select id="resultadoParto"><option value="Vivo">Cría viva</option><option value="Muerto">Cría muerta</option><option value="Gemelar">Parto gemelar</option></select></div>
         <div class="campo"><label>Destino de la cría *</label><select id="destinoCria"><option value="Venta">Venta</option><option value="Criar">Criar en la finca</option></select></div>
@@ -870,12 +902,79 @@ async function cargarAnimales() {
   animales = data || [];
   mostrarAnimales();
   prepararProduccion();
+  prepararSelectoresGenealogia();
 }
 
 function escapar(valor) {
   return String(valor ?? "").replace(/[&<>"']/g, caracter => ({
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
   })[caracter]);
+}
+
+function prepararSelectoresGenealogia() {
+  const opciones = animales.map(a =>
+    `<option value="${a.id}">${escapar(a.arete)} - ${escapar(a.nombre || "Sin nombre")}</option>`
+  ).join("");
+  const hembras = animales.filter(a => a.sexo === "Hembra");
+  const machos = animales.filter(a => a.sexo === "Macho");
+  const llenar = (id, lista, texto) => {
+    const el = porId(id);
+    if (!el) return;
+    const actual = el.value;
+    el.innerHTML = `<option value="">${texto}</option>` + lista.map(a =>
+      `<option value="${a.id}">${escapar(a.arete)} - ${escapar(a.nombre || "Sin nombre")}</option>`
+    ).join("");
+    if (actual && lista.some(a => a.id === actual)) el.value = actual;
+  };
+  llenar("madreAnimal", hembras, "Sin registrar");
+  llenar("padreAnimal", machos, "Sin registrar");
+  llenar("padreParto", machos, "No especificado");
+  const arbol = porId("animalArbol");
+  if (arbol) {
+    const actual = arbol.value;
+    arbol.innerHTML = '<option value="">Seleccionar animal</option>' + opciones;
+    if (actual && animales.some(a => a.id === actual)) arbol.value = actual;
+  }
+}
+
+function mostrarArbolGenealogico() {
+  const id = porId("animalArbol").value;
+  const salida = porId("resultadoArbol");
+  const animal = animales.find(a => a.id === id);
+  if (!animal) {
+    salida.textContent = "Selecciona un animal válido.";
+    return;
+  }
+  const madre = animales.find(a => a.id === animal.madre_id);
+  const padre = animales.find(a => a.id === animal.padre_id);
+  const hijos = animales.filter(a =>
+    a.madre_id === animal.id || a.padre_id === animal.id
+  );
+  const ficha = (titulo, familiar) => `
+    <div class="arbol-persona">
+      <h3>${titulo}</h3>
+      <p><strong>${familiar ? escapar(familiar.arete) : "No registrado"}</strong></p>
+      <p>${familiar ? escapar(familiar.nombre || "Sin nombre") : "Sin información disponible"}</p>
+      <p>${familiar ? escapar(familiar.sexo || "Sexo no indicado") : ""}</p>
+    </div>`;
+  salida.innerHTML = `
+    <div class="aviso"><strong>Animal consultado:</strong> ${escapar(animal.arete)} - ${escapar(animal.nombre || "Sin nombre")}</div>
+    <div class="arbol-personas">
+      ${ficha("Madre", madre)}
+      ${ficha("Animal", animal)}
+      ${ficha("Padre", padre)}
+    </div>
+    <div class="arbol-hijos">
+      <h3>Hijos y crías registradas (${hijos.length})</h3>
+      <div class="tabla-contenedor"><table>
+        <thead><tr><th>Arete</th><th>Nombre</th><th>Sexo</th><th>Fecha de nacimiento</th><th>Parentesco</th></tr></thead>
+        <tbody>${hijos.map(h => `<tr>
+          <td>${escapar(h.arete)}</td><td>${escapar(h.nombre || "—")}</td>
+          <td>${escapar(h.sexo || "—")}</td><td>${escapar(h.fecha_nacimiento || "—")}</td>
+          <td>${h.madre_id === animal.id ? "Hijo/a (madre)" : "Hijo/a (padre)"}</td>
+        </tr>`).join("") || '<tr><td colspan="5">No hay hijos registrados para este animal.</td></tr>'}</tbody>
+      </table></div>
+    </div>`;
 }
 
 function mostrarAnimales() {
@@ -950,6 +1049,7 @@ function abrirFormulario() {
   porId("areaFormulario").classList.remove("oculto");
   porId("tituloFormulario").textContent = "Registrar nuevo animal";
   porId("formAnimal").reset();
+  prepararSelectoresGenealogia();
   porId("fechaIngreso").value = new Date().toISOString().slice(0,10);
   animalEditando = null;
   porId("mensajeAnimal").textContent = "";
@@ -975,6 +1075,9 @@ function editarAnimal(id) {
   porId("raza").value = animal.raza || "";
   porId("sexo").value = animal.sexo || "";
   porId("fechaNacimiento").value = animal.fecha_nacimiento || "";
+  prepararSelectoresGenealogia();
+  porId("madreAnimal").value = animal.madre_id || "";
+  porId("padreAnimal").value = animal.padre_id || "";
   porId("peso").value = animal.peso_kg ?? "";
   porId("estado").value = animal.estado_productivo || "No definido";
   porId("fechaIngreso").value = animal.fecha_ingreso || "";
@@ -999,6 +1102,8 @@ porId("formAnimal").addEventListener("submit", async evento => {
     raza:porId("raza").value.trim() || null,
     sexo:porId("sexo").value || null,
     fecha_nacimiento:porId("fechaNacimiento").value || null,
+    madre_id:porId("madreAnimal").value || null,
+    padre_id:porId("padreAnimal").value || null,
     peso_kg:peso === "" ? null : Number(peso),
     estado_productivo:porId("estado").value,
     fecha_ingreso:porId("fechaIngreso").value || null,
@@ -1026,6 +1131,7 @@ porId("formAnimal").addEventListener("submit", async evento => {
     porId("formAnimal").reset();
     porId("areaFormulario").classList.add("oculto");
     await cargarAnimales();
+    prepararSelectoresRepro();
 
   } catch (error) {
     mensaje.textContent = "No se pudo guardar: " + error.message;
@@ -1064,16 +1170,17 @@ function nombreAnimal(id) { const a=animales.find(x=>x.id===id); return a ? (a.a
 function llenarSelectoresRepro() {
   const hembras=animales.filter(a=>a.sexo==='Hembra');
   ['vacaRepro','madreParto'].forEach(id=>{const el=porId(id); if(!el)return; const actual=el.value; el.innerHTML='<option value="">Seleccionar hembra</option>'+hembras.map(a=>`<option value="${a.id}">${escapar(a.arete)} - ${escapar(a.nombre||'Sin nombre')}</option>`).join(''); if(actual)el.value=actual;});
+  prepararSelectoresGenealogia();
 }
 async function cargarReproducciones(){const {data,error}=await conexion.from('reproduccion').select('*').order('fecha_servicio',{ascending:false}); if(error){porId('mensajeRepro').textContent='No se pudo cargar: '+error.message;return;} reproducciones=data||[]; pintarReproducciones();}
-function pintarReproducciones(){const el=porId('listaRepro'); if(!el)return; el.innerHTML=reproducciones.map(r=>`<tr><td>${escapar(nombreAnimal(r.animal_id))}</td><td>${r.fecha_servicio}</td><td>${escapar(r.estado)}</td><td>${escapar((r.codigo_toro||'')+' '+(r.nombre_toro||''))}</td><td>${sumarMeses(r.fecha_servicio,7)}</td><td>${sumarMeses(r.fecha_servicio,8)}</td><td>${sumarMeses(r.fecha_servicio,9)}</td><td><button class="boton-pequeno boton-eliminar" onclick="borrarRepro('${r.id}')">Eliminar</button></td></tr>`).join('')||'<tr><td colspan="8">No hay servicios registrados.</td></tr>'; pintarAlertas();}
-porId('formReproduccion').addEventListener('submit',async e=>{e.preventDefault();const b=porId('guardarRepro');b.disabled=true;const r={animal_id:porId('vacaRepro').value,fecha_servicio:porId('fechaServicio').value,estado:porId('estadoRepro').value,codigo_toro:porId('codigoToro').value.trim()||null,nombre_toro:porId('nombreToro').value.trim()||null,observaciones:porId('obsRepro').value.trim()||null};const {error}=await conexion.from('reproduccion').insert(r);b.disabled=false;if(error){porId('mensajeRepro').textContent='No se pudo guardar: '+error.message;return;}porId('mensajeRepro').textContent='Reproducción guardada.';porId('formReproduccion').reset();await cargarReproducciones();});
+function pintarReproducciones(){const el=porId('listaRepro'); if(!el)return; el.innerHTML=reproducciones.map(r=>`<tr><td>${escapar(nombreAnimal(r.animal_id))}</td><td>${r.fecha_servicio}</td><td>${escapar(r.estado)}</td><td>${escapar([r.codigo_toro,r.nombre_toro].filter(Boolean).join(' - ') || r.toro_semen || '—')}</td><td>${sumarMeses(r.fecha_servicio,7)}</td><td>${sumarMeses(r.fecha_servicio,8)}</td><td>${sumarMeses(r.fecha_servicio,9)}</td><td><button class="boton-pequeno boton-eliminar" onclick="borrarRepro('${r.id}')">Eliminar</button></td></tr>`).join('')||'<tr><td colspan="8">No hay servicios registrados.</td></tr>'; pintarAlertas();}
+porId('formReproduccion').addEventListener('submit',async e=>{e.preventDefault();const b=porId('guardarRepro');b.disabled=true;const codigo=porId('codigoToro').value.trim();const nombre=porId('nombreToro').value.trim();const toroTexto=[codigo,nombre].filter(Boolean).join(' - ');const r={animal_id:porId('vacaRepro').value,fecha_servicio:porId('fechaServicio').value,estado:porId('estadoRepro').value,toro_semen:toroTexto||null,observaciones:porId('obsRepro').value.trim()||null};const {error}=await conexion.from('reproduccion').insert(r);b.disabled=false;if(error){porId('mensajeRepro').textContent='No se pudo guardar: '+error.message;return;}porId('mensajeRepro').textContent='Reproducción guardada.';porId('formReproduccion').reset();await cargarReproducciones();});
 async function borrarRepro(id){if(!confirm('¿Eliminar este servicio?'))return;const {error}=await conexion.from('reproduccion').delete().eq('id',id);if(error){alert(error.message);return;}await cargarReproducciones();}
 function cancelarRepro(){porId('formReproduccion').reset();porId('mensajeRepro').textContent='';}
 function pintarAlertas(){const validas=reproducciones.filter(r=>r.estado==='Confirmada');const hoy=fechaLocal();const sec=validas.map(r=>({r,fecha:sumarMeses(r.fecha_servicio,7)})).filter(x=>x.fecha>=hoy).sort((a,b)=>a.fecha.localeCompare(b.fecha));const pre=validas.map(r=>({r,fecha:sumarMeses(r.fecha_servicio,8)})).filter(x=>x.fecha>=hoy).sort((a,b)=>a.fecha.localeCompare(b.fecha));porId('listaSecados').innerHTML=sec.map(x=>`<tr><td>${escapar(nombreAnimal(x.r.animal_id))}</td><td>${x.fecha}</td><td>${x.fecha===hoy?'Hoy':'Pendiente'}</td></tr>`).join('')||'<tr><td colspan="3">Sin vacas próximas a secar.</td></tr>';porId('listaPrepartos').innerHTML=pre.map(x=>`<tr><td>${escapar(nombreAnimal(x.r.animal_id))}</td><td>${x.fecha}</td><td>${x.fecha===hoy?'Hoy':'Pendiente'}</td></tr>`).join('')||'<tr><td colspan="3">Sin vacas próximas a preparto.</td></tr>';}
 porId('destinoCria').addEventListener('change',()=>{const criar=porId('destinoCria').value==='Criar';porId('datosCria').classList.toggle('oculto',!criar);porId('nombreCria').required=criar;porId('placaCria').required=criar;});
 async function cargarPartos(){const {data,error}=await conexion.from('partos').select('*').order('fecha_parto',{ascending:false});if(error){porId('mensajeParto').textContent='No se pudo cargar: '+error.message;return;}partos=data||[];porId('listaPartos').innerHTML=partos.map(p=>`<tr><td>${p.fecha_parto}</td><td>${escapar(nombreAnimal(p.madre_id))}</td><td>${escapar(p.resultado)}</td><td>${escapar(p.destino)}</td><td>${escapar(p.nombre_cria||'—')}</td><td>${escapar(p.placa_cria||'—')}</td></tr>`).join('')||'<tr><td colspan="6">No hay partos registrados.</td></tr>';}
-porId('formParto').addEventListener('submit',async e=>{e.preventDefault();const destino=porId('destinoCria').value;const nombre=porId('nombreCria').value.trim();const placa=porId('placaCria').value.trim();if(destino==='Criar'&&(!nombre||!placa)){porId('mensajeParto').textContent='Para criar la cría debes ingresar nombre y placa.';return;}const registro={madre_id:porId('madreParto').value,fecha_parto:porId('fechaParto').value,resultado:porId('resultadoParto').value,destino,sexo_cria:porId('sexoCria').value,peso_cria:porId('pesoCria').value===''?null:Number(porId('pesoCria').value),nombre_cria:destino==='Criar'?nombre:null,placa_cria:destino==='Criar'?placa:null,observaciones:porId('obsParto').value.trim()||null};const {error}=await conexion.from('partos').insert(registro);if(error){porId('mensajeParto').textContent='No se pudo guardar: '+error.message;return;}if(destino==='Criar'&&porId('resultadoParto').value!=='Muerto'){const {error:errAnimal}=await conexion.from('animales').insert({arete:placa,nombre,raza:null,sexo:registro.sexo_cria,fecha_nacimiento:registro.fecha_parto,peso_kg:registro.peso_cria,estado_productivo:'Ternero',fecha_ingreso:registro.fecha_parto,observaciones:'Cría registrada desde parto'});if(errAnimal){porId('mensajeParto').textContent='Parto guardado, pero no se pudo agregar la cría al inventario: '+errAnimal.message;await cargarPartos();return;}}porId('mensajeParto').textContent='Parto guardado correctamente.';porId('formParto').reset();porId('datosCria').classList.add('oculto');await cargarPartos();await cargarAnimales();pintarLotes();});
+porId('formParto').addEventListener('submit',async e=>{e.preventDefault();const destino=porId('destinoCria').value;const nombre=porId('nombreCria').value.trim();const placa=porId('placaCria').value.trim();if(destino==='Criar'&&(!nombre||!placa)){porId('mensajeParto').textContent='Para criar la cría debes ingresar nombre y placa.';return;}const registro={madre_id:porId('madreParto').value,fecha_parto:porId('fechaParto').value,resultado:porId('resultadoParto').value,destino,sexo_cria:porId('sexoCria').value,peso_cria:porId('pesoCria').value===''?null:Number(porId('pesoCria').value),nombre_cria:destino==='Criar'?nombre:null,placa_cria:destino==='Criar'?placa:null,observaciones:porId('obsParto').value.trim()||null};const {error}=await conexion.from('partos').insert(registro);if(error){porId('mensajeParto').textContent='No se pudo guardar: '+error.message;return;}if(destino==='Criar'&&porId('resultadoParto').value!=='Muerto'){const {error:errAnimal}=await conexion.from('animales').insert({arete:placa,nombre,raza:null,sexo:registro.sexo_cria,fecha_nacimiento:registro.fecha_parto,peso_kg:registro.peso_cria,estado_productivo:'Ternero',fecha_ingreso:registro.fecha_parto,observaciones:'Cría registrada desde parto',madre_id:registro.madre_id,padre_id:porId('padreParto').value||null});if(errAnimal){porId('mensajeParto').textContent='Parto guardado, pero no se pudo agregar la cría al inventario: '+errAnimal.message;await cargarPartos();return;}}porId('mensajeParto').textContent='Parto guardado correctamente.';porId('formParto').reset();porId('datosCria').classList.add('oculto');await cargarPartos();await cargarAnimales();pintarLotes();});
 function edadMeses(fecha){if(!fecha)return null;const n=new Date();const d=new Date(fecha+'T12:00:00');return (n.getFullYear()-d.getFullYear())*12+n.getMonth()-d.getMonth()-(n.getDate()<d.getDate()?1:0);}
 function pintarLotes(){const jovenes=animales.filter(a=>a.sexo==='Hembra'&&edadMeses(a.fecha_nacimiento)!==null&&edadMeses(a.fecha_nacimiento)<12);const novillas=animales.filter(a=>a.sexo==='Hembra'&&edadMeses(a.fecha_nacimiento)>=12&&edadMeses(a.fecha_nacimiento)<24);const fila=a=>`<tr><td>${escapar(a.arete)}</td><td>${escapar(a.nombre||'—')}</td><td>${escapar(a.sexo||'—')}</td><td>${edadMeses(a.fecha_nacimiento)} meses</td></tr>`;porId('listaTerneras').innerHTML=jovenes.map(fila).join('')||'<tr><td colspan="4">No hay hembras de 0 a 12 meses.</td></tr>';porId('listaNovillas').innerHTML=novillas.map(a=>`<tr><td>${escapar(a.arete)}</td><td>${escapar(a.nombre||'—')}</td><td>${edadMeses(a.fecha_nacimiento)} meses</td></tr>`).join('')||'<tr><td colspan="3">No hay novillas de 12 a 24 meses.</td></tr>';}
 
