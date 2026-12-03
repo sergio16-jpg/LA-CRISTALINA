@@ -1331,6 +1331,16 @@ async function cargarPartos(){
     if(!porId('numeroParto').value)porId('numeroParto').value=siguienteNumero(previos,'numero_parto');
   }
 }
+function actualizarCamposCria(){
+  const criar=porId('destinoCria').value==='Criar';
+  porId('datosCria').classList.toggle('oculto',!criar);
+  porId('nombreCria').required=criar;
+  porId('placaCria').required=criar;
+  if(!criar){porId('nombreCria').value='';porId('placaCria').value='';}
+}
+porId('destinoCria').addEventListener('change',actualizarCamposCria);
+actualizarCamposCria();
+
 porId('formParto').addEventListener('submit',async e=>{
   e.preventDefault();
   const destino=porId('destinoCria').value;
@@ -1357,7 +1367,7 @@ porId('formParto').addEventListener('submit',async e=>{
     if(errAnimal){porId('mensajeParto').textContent='Parto guardado, pero no se pudo agregar la cría al inventario: '+errAnimal.message;await cargarPartos();return;}
   }
   porId('mensajeParto').textContent='Parto número '+registro.numero_parto+' guardado correctamente para esta vaca.';
-  porId('formParto').reset();porId('datosCria').classList.add('oculto');
+  porId('formParto').reset();actualizarCamposCria();
   await cargarPartos();await cargarAnimales();pintarLotes();
 });
 function edadMeses(fecha){if(!fecha)return null;const n=new Date();const d=new Date(fecha+'T12:00:00');return (n.getFullYear()-d.getFullYear())*12+n.getMonth()-d.getMonth()-(n.getDate()<d.getDate()?1:0);}
