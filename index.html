@@ -238,6 +238,7 @@ th {color:var(--gris);font-weight:normal}
     <div class="menu-title">Principal</div>
     <a href="#inicio" class="active" data-seccion="inicio">🏠 Inicio</a>
     <a href="#ganado" data-seccion="ganado">🐄 Ganado</a>
+    <a href="#vacas-vendidas" data-seccion="vacas-vendidas">📦 Vacas vendidas</a>
     <a href="#produccion" data-seccion="produccion">🥛 Producción de leche</a>
     <div class="menu-title">Administración</div>
     <a href="#reproduccion" data-seccion="reproduccion">❤️ Reproducción</a>
@@ -313,7 +314,7 @@ th {color:var(--gris);font-weight:normal}
       <div class="top">
         <div>
           <h2>Registro de ganado</h2>
-          <p class="muted">Administra los animales de la finca.</p>
+          <p class="muted">Administra los animales actuales. La edad se calcula automáticamente; los vendidos pasan a su sección y conservan su historial.</p>
         </div>
         <button class="boton" onclick="abrirFormulario()">+ Agregar animal</button>
       </div>
@@ -334,12 +335,20 @@ th {color:var(--gris);font-weight:normal}
             <label>Raza</label>
             <input id="raza" placeholder="Ej. Holstein">
           </div>
+          <input id="sexo" type="hidden" value="Hembra">
           <div class="campo">
-            <label>Sexo</label>
-            <select id="sexo">
-              <option value="">Seleccionar</option>
-              <option>Hembra</option>
-              <option>Macho</option>
+            <label>Estado reproductivo</label>
+            <select id="estadoReproductivo">
+              <option value="">No especificado</option>
+              <option value="Vacía">Vacía</option>
+              <option value="Confirmada">Confirmada</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label>Estado en la finca</label>
+            <select id="estadoFinca">
+              <option value="En finca">En finca</option>
+              <option value="Vendida">Vendida</option>
             </select>
           </div>
           <div class="campo">
@@ -404,9 +413,9 @@ th {color:var(--gris);font-weight:normal}
               <th>Arete</th>
               <th>Nombre</th>
               <th>Raza</th>
-              <th>Sexo</th>
-              <th>Peso</th>
-              <th>Estado</th>
+              <th>Edad</th>
+              <th>Estado reproductivo</th>
+              <th>Estado en finca</th>
               <th>Acciones</th>
             </tr>
           </thead>
@@ -441,6 +450,17 @@ th {color:var(--gris);font-weight:normal}
         </div><div id="mensajeGeneManual" class="mensaje"></div>
       </div>
       <div id="resultadoArbol" class="mensaje">Selecciona un animal para ver su genealogía.</div>
+    </div>
+  </section>
+
+  <section id="seccion-vacas-vendidas" class="oculto">
+    <div class="panel">
+      <h2>📦 Vacas y animales vendidos</h2>
+      <p class="muted">Los animales vendidos conservan su genealogía, servicios y partos, pero no se cuentan como ganado actual de la finca.</p>
+      <div class="tabla-contenedor"><table>
+        <thead><tr><th>Arete</th><th>Nombre</th><th>Edad</th><th>Estado reproductivo</th><th>Estado productivo</th><th>Acciones</th></tr></thead>
+        <tbody id="listaVendidos"><tr><td colspan="6">Cargando...</td></tr></tbody>
+      </table></div>
     </div>
   </section>
 
@@ -640,7 +660,7 @@ function prepararProduccion() {
   selector.innerHTML =
     '<option value="">Seleccionar animal</option>';
 
-  animales.forEach(animal => {
+  animales.filter(animal => animal.estado_finca !== "Vendida").forEach(animal => {
     const opcion = document.createElement("option");
     opcion.value = animal.id;
     opcion.textContent =
@@ -1035,34 +1055,58 @@ function mostrarArbolGenealogico() {
     </div>`;
 }
 
+function edadEnMeses(fecha){
+  if(!fecha)return null;
+  const hoy=new Date();const nacimiento=new Date(fecha+'T12:00:00');
+  if(Number.isNaN(nacimiento.getTime())||nacimiento>hoy)return null;
+  return (hoy.getFullYear()-nacimiento.getFullYear())*12+hoy.getMonth()-nacimiento.getMonth()-(hoy.getDate()<nacimiento.getDate()?1:0);
+}
+function textoEdad(animal){
+  const m=edadEnMeses(animal.fecha_nacimiento);
+  if(m===null)return 'Sin fecha';
+  return Math.floor(m/12)+' años '+(m%12)+' meses';
+}
 function mostrarAnimales() {
   const lista = porId("listaAnimales");
-
-  porId("totalAnimales").textContent = animales.length;
-  porId("vacasProduccion").textContent =
-    animales.filter(a => a.estado_productivo === "En producción").length;
-
-  if (!animales.length) {
-    lista.innerHTML = "<tr><td colspan='7'>Todavía no hay animales registrados.</td></tr>";
+  const actuales=animales.filter(a=>a.estado_finca!=="Vendida");
+  porId("totalAnimales").textContent = actuales.length;
+  porId("vacasProduccion").textContent = actuales.filter(a => a.estado_productivo === "En producción").length;
+  if (!actuales.length) {
+    lista.innerHTML = "<tr><td colspan='7'>Todavía no hay animales activos registrados.</td></tr>";
     return;
   }
-
-  lista.innerHTML = animales.map(animal => `
+  lista.innerHTML = actuales.map(animal => `
     <tr>
       <td>${escapar(animal.arete)}</td>
       <td>${escapar(animal.nombre || "—")}</td>
       <td>${escapar(animal.raza || "—")}</td>
-      <td>${escapar(animal.sexo || "—")}</td>
-      <td>${animal.peso_kg ?? "—"} kg</td>
-      <td><span class="status">${escapar(animal.estado_productivo)}</span></td>
-      <td>
-        <div class="acciones-fila">
-          <button class="boton-pequeno" onclick="editarAnimal('${animal.id}')">Editar</button>
-          <button class="boton-pequeno boton-eliminar" onclick="eliminarAnimal('${animal.id}')">Eliminar</button>
-        </div>
-      </td>
+      <td>${escapar(textoEdad(animal))}</td>
+      <td>${escapar(animal.estado_reproductivo || "No especificado")}</td>
+      <td><span class="status">${escapar(animal.estado_finca || "En finca")}</span></td>
+      <td><div class="acciones-fila">
+        <button class="boton-pequeno" onclick="editarAnimal('${animal.id}')">Editar</button>
+        <button class="boton-pequeno boton-eliminar" onclick="marcarVendida('${animal.id}')">Vender</button>
+      </div></td>
     </tr>
   `).join("");
+  mostrarAnimalesVendidos();
+}
+function mostrarAnimalesVendidos(){
+  const cuerpo=porId('listaVendidos');if(!cuerpo)return;
+  const vendidos=animales.filter(a=>a.estado_finca==='Vendida');
+  cuerpo.innerHTML=vendidos.map(a=>`<tr><td>${escapar(a.arete)}</td><td>${escapar(a.nombre||'—')}</td><td>${escapar(textoEdad(a))}</td><td>${escapar(a.estado_reproductivo||'No especificado')}</td><td>${escapar(a.estado_productivo||'—')}</td><td><button class="boton-pequeno" onclick="editarAnimal('${a.id}')">Ver / editar historial</button> <button class="boton-pequeno" onclick="reingresarAnimal('${a.id}')">Regresar a finca</button></td></tr>`).join('')||'<tr><td colspan="6">Todavía no hay animales marcados como vendidos.</td></tr>';
+}
+async function marcarVendida(id){
+  const a=animales.find(x=>x.id===id);if(!a)return;
+  if(!confirm('¿Marcar '+a.arete+' como vendida? No se borrará su historial.'))return;
+  const {error}=await conexion.from('animales').update({estado_finca:'Vendida'}).eq('id',id);
+  if(error){alert('No se pudo marcar como vendida: '+error.message);return;}
+  await cargarAnimales();mostrarAnimalesVendidos();pintarLotes();
+}
+async function reingresarAnimal(id){
+  const {error}=await conexion.from('animales').update({estado_finca:'En finca'}).eq('id',id);
+  if(error){alert('No se pudo regresar el animal a la finca: '+error.message);return;}
+  await cargarAnimales();mostrarAnimalesVendidos();pintarLotes();
 }
 
 function mostrarSeccion(nombre) {
@@ -1079,6 +1123,7 @@ function mostrarSeccion(nombre) {
   const titulos = {
     inicio:"Panel principal",
     ganado:"Registro de ganado",
+    "vacas-vendidas":"Vacas vendidas",
     produccion:"Producción de leche",
     reproduccion:"Reproducción",
     partos:"Partos y terneros",
@@ -1090,6 +1135,7 @@ function mostrarSeccion(nombre) {
 
   porId("tituloPagina").textContent = titulos[nombre] || "LA CRISTALINA";
 
+  if (nombre === "vacas-vendidas") { mostrarAnimalesVendidos(); }
   if (nombre === "produccion") { prepararProduccion(); cargarProduccion(); }
   if (nombre === "reproduccion" || nombre === "alertas") { llenarSelectoresRepro(); cargarReproducciones(); }
   if (nombre === "partos") { llenarSelectoresRepro(); cargarPartos(); cargarReproducciones(); mostrarUltimoServicioParto(); }
@@ -1107,6 +1153,9 @@ function abrirFormulario() {
   porId("areaFormulario").classList.remove("oculto");
   porId("tituloFormulario").textContent = "Registrar nuevo animal";
   porId("formAnimal").reset();
+  porId("sexo").value="Hembra";
+  porId("estadoReproductivo").value="";
+  porId("estadoFinca").value="En finca";
   prepararSelectoresGenealogia();
   porId("fechaIngreso").value = new Date().toISOString().slice(0,10);
   animalEditando = null;
@@ -1131,7 +1180,9 @@ function editarAnimal(id) {
   porId("arete").value = animal.arete || "";
   porId("nombre").value = animal.nombre || "";
   porId("raza").value = animal.raza || "";
-  porId("sexo").value = animal.sexo || "";
+  porId("sexo").value = animal.sexo || "Hembra";
+  porId("estadoReproductivo").value = animal.estado_reproductivo || "";
+  porId("estadoFinca").value = animal.estado_finca || "En finca";
   porId("fechaNacimiento").value = animal.fecha_nacimiento || "";
   prepararSelectoresGenealogia();
   porId("madreAnimal").value = animal.madre_id || "";
@@ -1160,7 +1211,9 @@ porId("formAnimal").addEventListener("submit", async evento => {
     arete:porId("arete").value.trim(),
     nombre:porId("nombre").value.trim() || null,
     raza:porId("raza").value.trim() || null,
-    sexo:porId("sexo").value || null,
+    sexo:animalEditando ? (animales.find(a=>a.id===animalEditando)?.sexo || "Hembra") : "Hembra",
+    estado_reproductivo:porId("estadoReproductivo").value || null,
+    estado_finca:porId("estadoFinca").value || "En finca",
     fecha_nacimiento:porId("fechaNacimiento").value || null,
     madre_id:porId("madreAnimal").value || null,
     padre_id:porId("padreAnimal").value || null,
@@ -1270,6 +1323,18 @@ function mostrarUltimoServicioParto(){
   const toro=[ultimo.toro_codigo||ultimo.codigo_toro,ultimo.toro_nombre||ultimo.nombre_toro].filter(Boolean).join(' - ')||ultimo.toro_semen||'No especificado';
   info.innerHTML='<strong>Servicios registrados para esta vaca:</strong> '+servicios.length+' · <strong>Último servicio:</strong> '+escapar(ultimo.fecha_servicio)+' · <strong>Toro:</strong> '+escapar(toro)+'. Selecciona arriba el servicio que corresponde a este parto.';
 }
+// Cuenta los servicios del ciclo reproductivo actual: comienza de nuevo después del último parto.
+function serviciosDesdeUltimoParto(animalId){
+  if(!animalId)return [];
+  const ultimoParto=partos.filter(p=>p.madre_id===animalId)
+    .sort((a,b)=>(b.fecha_parto||'').localeCompare(a.fecha_parto||''))[0];
+  const fechaInicio=ultimoParto?.fecha_parto||'';
+  return reproducciones.filter(r=>r.animal_id===animalId && (!fechaInicio || (r.fecha_servicio||'')>fechaInicio));
+}
+function siguienteServicioDelCiclo(animalId){
+  return siguienteNumero(serviciosDesdeUltimoParto(animalId),'numero_servicio');
+}
+
 porId('madreParto').addEventListener('change',()=>{
   mostrarUltimoServicioParto();
   const madre=porId('madreParto').value;
@@ -1278,8 +1343,7 @@ porId('madreParto').addEventListener('change',()=>{
 });
 porId('vacaRepro').addEventListener('change',()=>{
   const vaca=porId('vacaRepro').value;
-  const previos=reproducciones.filter(r=>r.animal_id===vaca);
-  porId('numeroServicio').value=vaca?siguienteNumero(previos,'numero_servicio'):'';
+  porId('numeroServicio').value=vaca?siguienteServicioDelCiclo(vaca):'';
 });
 function pintarReproducciones(){
   const el=porId('listaRepro'); if(!el)return;
@@ -1296,18 +1360,18 @@ porId('formReproduccion').addEventListener('submit',async e=>{
   const codigo=porId('codigoToro').value.trim();
   const nombre=porId('nombreToro').value.trim();
   const toroTexto=[codigo,nombre].filter(Boolean).join(' - ');
-  const previos=reproducciones.filter(r=>r.animal_id===animalId);
+  const previos=serviciosDesdeUltimoParto(animalId);
   const numeroIngresado=porId('numeroServicio').value;
   const r={animal_id:animalId,fecha_servicio:porId('fechaServicio').value,numero_servicio:numeroIngresado?Number(numeroIngresado):siguienteNumero(previos,'numero_servicio'),estado:porId('estadoRepro').value,toro_semen:toroTexto||null,toro_codigo:codigo||null,toro_nombre:nombre||null,observaciones:porId('obsRepro').value.trim()||null};
   const {error}=await conexion.from('reproduccion').insert(r);
   b.disabled=false;
   if(error){porId('mensajeRepro').textContent='No se pudo guardar: '+error.message;return;}
-  porId('mensajeRepro').textContent='Servicio guardado. Esta vaca ahora tiene '+(previos.length+1)+' servicios registrados.';
+  porId('mensajeRepro').textContent='Servicio '+r.numero_servicio+' guardado en el ciclo reproductivo actual. El contador se reinicia después de registrar un parto.';
   porId('formReproduccion').reset();
   await cargarReproducciones();
   const vaca=porId('vacaRepro');
   vaca.value=animalId;
-  porId('numeroServicio').value=siguienteNumero(reproducciones.filter(x=>x.animal_id===animalId),'numero_servicio');
+  porId('numeroServicio').value=siguienteServicioDelCiclo(animalId);
 });
 async function borrarRepro(id){if(!confirm('¿Eliminar este servicio?'))return;const {error}=await conexion.from('reproduccion').delete().eq('id',id);if(error){alert(error.message);return;}await cargarReproducciones();}
 function cancelarRepro(){porId('formReproduccion').reset();porId('mensajeRepro').textContent='';porId('numeroServicio').value='';}
@@ -1330,6 +1394,8 @@ async function cargarPartos(){
     const previos=partos.filter(p=>p.madre_id===madre);
     if(!porId('numeroParto').value)porId('numeroParto').value=siguienteNumero(previos,'numero_parto');
   }
+  const vacaSeleccionada=porId('vacaRepro')?.value;
+  if(vacaSeleccionada)porId('numeroServicio').value=siguienteServicioDelCiclo(vacaSeleccionada);
 }
 function actualizarCamposCria(){
   const criar=porId('destinoCria').value==='Criar';
@@ -1373,7 +1439,7 @@ porId('formParto').addEventListener('submit',async e=>{
 function edadMeses(fecha){if(!fecha)return null;const n=new Date();const d=new Date(fecha+'T12:00:00');return (n.getFullYear()-d.getFullYear())*12+n.getMonth()-d.getMonth()-(n.getDate()<d.getDate()?1:0);}
 function pintarLotes(){
   const edad=a=>edadMeses(a.fecha_nacimiento);
-  const validos=animales.filter(a=>edad(a)!==null&&edad(a)>=0);
+  const validos=animales.filter(a=>a.estado_finca!=="Vendida"&&edad(a)!==null&&edad(a)>=0);
   const jovenes=validos.filter(a=>edad(a)<12);
   const novillas=validos.filter(a=>a.sexo==='Hembra'&&edad(a)>=12&&edad(a)<24);
   const novillos=validos.filter(a=>a.sexo==='Macho'&&edad(a)>=12&&edad(a)<24);
@@ -1383,7 +1449,7 @@ function pintarLotes(){
   const sinClasificar=adultas.filter(a=>!['En producción','Hato','Seca','Horro'].includes(a.estado_productivo));
   const machosAdultos=validos.filter(a=>a.sexo==='Macho'&&edad(a)>=24);
   const edadTxt=a=>{const m=edad(a);return Math.floor(m/12)+' años '+(m%12)+' meses';};
-  const btn=a=>`<button class="boton-pequeno" type="button" onclick="editarAnimal('${a.id}')">Mover / editar</button>`;
+  const btn=a=>`<button class="boton-pequeno" type="button" onclick="editarAnimal('${a.id}')">Mover / editar</button> <button class="boton-pequeno boton-eliminar" type="button" onclick="marcarVendida('${a.id}')">Vender</button>`;
   const filaJ=a=>`<tr><td>${escapar(a.arete)}</td><td>${escapar(a.nombre||'—')}</td><td>${escapar(a.sexo||'—')}</td><td>${edadTxt(a)}</td><td>${btn(a)}</td></tr>`;
   const fila=a=>`<tr><td>${escapar(a.arete)}</td><td>${escapar(a.nombre||'—')}</td><td>${edadTxt(a)}</td><td>${btn(a)}</td></tr>`;
   const filaAdulta=a=>`<tr><td>${escapar(a.arete)}</td><td>${escapar(a.nombre||'—')}</td><td>${edadTxt(a)}</td><td>${escapar(a.estado_productivo||'Sin clasificar')}</td><td><button class="boton-pequeno" type="button" onclick="cambiarEstadoLote('${a.id}','En producción')">Pasar a Hato</button> <button class="boton-pequeno" type="button" onclick="cambiarEstadoLote('${a.id}','Seca')">Pasar a Horro</button> ${btn(a)}</td></tr>`;
